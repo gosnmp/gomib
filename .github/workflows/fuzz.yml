@@ -38,3 +38,10 @@ jobs:
             fuzz-corpus-${{ matrix.target }}-
       - name: Fuzz ${{ matrix.target }}
         run: make "${{ matrix.target }}" FUZZ_TIME=30m
+      - name: Upload failing fuzz corpus
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-corpus-${{ matrix.target }}-${{ github.sha }}
+          path: '**/testdata/fuzz/${{ matrix.target }}/'
+          if-no-files-found: ignore
