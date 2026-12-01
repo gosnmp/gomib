@@ -1,6 +1,10 @@
 package cst
 
-import "bytes"
+import (
+	"bytes"
+
+	"github.com/gosnmp/gomib/internal/types"
+)
 
 // walkToken calls fn for a non-zero SyntaxToken.
 func walkToken(tok SyntaxToken, fn func(SyntaxToken)) {
@@ -18,6 +22,22 @@ func walkInterleavedTokens(items, seps []SyntaxToken, fn func(SyntaxToken)) {
 			walkToken(seps[i], fn)
 		}
 	}
+}
+
+func walkTokens(tokens []SyntaxToken, fn func(SyntaxToken)) {
+	for _, tok := range tokens {
+		walkToken(tok, fn)
+	}
+}
+
+// walkCommasBefore emits commas before the next item and returns the rest.
+// Permissive lists may omit separators, so use their source offsets.
+func walkCommasBefore(commas []SyntaxToken, start types.ByteOffset, fn func(SyntaxToken)) []SyntaxToken {
+	for len(commas) > 0 && commas[0].Span.Start < start {
+		walkToken(commas[0], fn)
+		commas = commas[1:]
+	}
+	return commas
 }
 
 // ReconstructText rebuilds the source text by walking all tokens in order and
@@ -50,6 +70,7 @@ func (n *ModuleFile) WalkTokens(fn func(SyntaxToken)) {
 // WalkTokens visits all tokens in source order.
 func (n *ModuleNode) WalkTokens(fn func(SyntaxToken)) {
 	walkToken(n.Name, fn)
+	walkTokens(n.HeaderOID, fn)
 	walkToken(n.Definitions, fn)
 	walkToken(n.Assign, fn)
 	walkToken(n.Begin, fn)
@@ -398,13 +419,12 @@ func (n *DisplayHintClauseNode) WalkTokens(fn func(SyntaxToken)) {
 func (n *IndexClauseNode) WalkTokens(fn func(SyntaxToken)) {
 	walkToken(n.Keyword, fn)
 	walkToken(n.LBrace, fn)
-	// Items and commas are interleaved: item[0], comma[0], item[1], ...
+	commas := n.Commas
 	for i := range n.Items {
+		commas = walkCommasBefore(commas, n.Items[i].Span.Start, fn)
 		n.Items[i].WalkTokens(fn)
-		if i < len(n.Commas) {
-			walkToken(n.Commas[i], fn)
-		}
 	}
+	walkTokens(commas, fn)
 	walkToken(n.RBrace, fn)
 }
 
@@ -528,13 +548,16 @@ func (n *TypeRefSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 func (n *IntegerEnumSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 	walkToken(n.Base, fn)
 	walkToken(n.LBrace, fn)
-	for i := range n.Values {
-		n.Values[i].WalkTokens(fn)
-		if i < len(n.Commas) {
-			walkToken(n.Commas[i], fn)
-		}
-	}
+	walkEnumValues(n.Values, n.Commas, fn)
 	walkToken(n.RBrace, fn)
+}
+
+func walkEnumValues(values []EnumValueNode, commas []SyntaxToken, fn func(SyntaxToken)) {
+	for i := range values {
+		commas = walkCommasBefore(commas, values[i].Span.Start, fn)
+		values[i].WalkTokens(fn)
+	}
+	walkTokens(commas, fn)
 }
 
 // WalkTokens visits all tokens in source order.
@@ -549,12 +572,7 @@ func (n *EnumValueNode) WalkTokens(fn func(SyntaxToken)) {
 func (n *BitsSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 	walkToken(n.Keyword, fn)
 	walkToken(n.LBrace, fn)
-	for i := range n.Values {
-		n.Values[i].WalkTokens(fn)
-		if i < len(n.Commas) {
-			walkToken(n.Commas[i], fn)
-		}
-	}
+	walkEnumValues(n.Values, n.Commas, fn)
 	walkToken(n.RBrace, fn)
 }
 
@@ -602,13 +620,16 @@ func (n *SequenceOfSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 func (n *SequenceSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 	walkToken(n.Keyword, fn)
 	walkToken(n.LBrace, fn)
-	for i := range n.Fields {
-		n.Fields[i].WalkTokens(fn)
-		if i < len(n.Commas) {
-			walkToken(n.Commas[i], fn)
-		}
-	}
+	walkSequenceFields(n.Fields, n.Commas, fn)
 	walkToken(n.RBrace, fn)
+}
+
+func walkSequenceFields(fields []SequenceFieldNode, commas []SyntaxToken, fn func(SyntaxToken)) {
+	for i := range fields {
+		commas = walkCommasBefore(commas, fields[i].Span.Start, fn)
+		fields[i].WalkTokens(fn)
+	}
+	walkTokens(commas, fn)
 }
 
 // WalkTokens visits all tokens in source order.
@@ -647,12 +668,7 @@ func (n *TaggedSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 func (n *ChoiceSyntaxNode) WalkTokens(fn func(SyntaxToken)) {
 	walkToken(n.Keyword, fn)
 	walkToken(n.LBrace, fn)
-	for i := range n.Fields {
-		n.Fields[i].WalkTokens(fn)
-		if i < len(n.Commas) {
-			walkToken(n.Commas[i], fn)
-		}
-	}
+	walkSequenceFields(n.Fields, n.Commas, fn)
 	walkToken(n.RBrace, fn)
 }
 

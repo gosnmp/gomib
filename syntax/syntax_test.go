@@ -66,6 +66,62 @@ func TestParse_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestParse_RoundTripHeaderOID(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{"empty", "A{}DEFINITIONS::=BEGIN END"},
+		{"populated", "TEST { iso(1) -- header OID\r\n 3 } DEFINITIONS ::= BEGIN END\r\n"},
+		{"nested braces", "TEST { iso { 3 } } DEFINITIONS ::= BEGIN END"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkRoundTripAndTokenLookup(t, tc.source)
+		})
+	}
+}
+
+func TestParse_RoundTripMissingListCommas(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"SEQUENCE", "T::=SEQUENCE{a A b B,}"},
+		{"INTEGER", "T::=INTEGER{a(0)b(1),}"},
+		{"BITS", "T::=BITS{a(0)b(1),}"},
+		{"named type", "T::=Base{a(0)b(1),c(2)}"},
+		{"CHOICE", "T::=CHOICE{a A b B,}"},
+		{"INDEX", "o OBJECT-TYPE SYNTAX A MAX-ACCESS read-only INDEX{a IMPLIED OCTET STRING,b,}::={1}"},
+		{"nested lists", "T::=SEQUENCE{a INTEGER{a(0)b(1),c(2)}, -- field\r\n b B c C, d D}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkRoundTripAndTokenLookup(t, "A DEFINITIONS::=BEGIN "+tc.body+"END")
+		})
+	}
+}
+
+func checkRoundTripAndTokenLookup(t *testing.T, text string) {
+	t.Helper()
+	source := []byte(text)
+	file, diags := syntax.Parse(source)
+	if len(diags) != 0 {
+		t.Fatalf("Parse diagnostics = %v, want none", diags)
+	}
+	if got := syntax.ReconstructText(file, source); !bytes.Equal(got, source) {
+		t.Errorf("reconstructed text = %q, want %q", got, source)
+	}
+	for _, want := range syntax.Tokenize(source) {
+		if want.Kind == syntax.TokComment || want.Kind == syntax.TokEOF {
+			continue
+		}
+		got, ok := syntax.TokenAt(file, want.Span.Start)
+		if !ok || got.Kind != want.Kind || got.Span != want.Span {
+			t.Errorf("TokenAt(%d) = %v at %v, found %v, want %q at %v", want.Span.Start,
+				got.Kind, got.Span, ok, source[want.Span.Start:want.Span.End], want.Span)
+		}
+	}
+}
+
 func TestParse_RoundTrip_RealMIB(t *testing.T) {
 	source, err := os.ReadFile("../testdata/corpus/primary/ietf/IF-MIB")
 	if err != nil {

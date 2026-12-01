@@ -12,6 +12,7 @@ type ModuleFile struct {
 // ModuleNode is a single DEFINITIONS ::= BEGIN...END block.
 type ModuleNode struct {
 	Name        SyntaxToken      // module name
+	HeaderOID   []SyntaxToken    // optional module OID, including braces
 	Definitions SyntaxToken      // DEFINITIONS keyword
 	Assign      SyntaxToken      // ::=
 	Begin       SyntaxToken      // BEGIN keyword
