@@ -724,6 +724,25 @@ END
 	}
 }
 
+func TestMissingNamedNumberCommaDiagnostic(t *testing.T) {
+	for _, base := range []string{"INTEGER", "BITS", "Base"} {
+		t.Run(base, func(t *testing.T) {
+			source := "TEST-MIB DEFINITIONS ::= BEGIN T::=" + base + "{a(0)b(1),c(2)} END"
+			p := New([]byte(source), nil, types.DefaultConfig())
+			p.ParseModule()
+
+			diags := p.Diagnostics()
+			if len(diags) != 1 || diags[0].Code != types.DiagMissingComma {
+				t.Fatalf("diagnostics = %v, want one %s diagnostic", diags, types.DiagMissingComma)
+			}
+			start := types.ByteOffset(strings.Index(source, "b(1)"))
+			if want := types.NewSpan(start, start+1); diags[0].Span != want {
+				t.Errorf("diagnostic span = %v, want %v", diags[0].Span, want)
+			}
+		})
+	}
+}
+
 func TestExportsSkippingPreservesRecovery(t *testing.T) {
 	source := `TEST-MIB DEFINITIONS ::= BEGIN
 EXPORTS;

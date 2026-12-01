@@ -305,23 +305,21 @@ func (p *Parser) recoverToDefinition() []cst.SyntaxToken {
 	return skipped
 }
 
-// skipBracedContent skips tokens until the matching closing brace. The opening
-// brace must already be consumed.
-func (p *Parser) skipBracedContent(consumeClose bool) []cst.SyntaxToken {
-	var tokens []cst.SyntaxToken
+// consumeBracedTokens collects tokens from the current opening brace through its
+// matching closing brace, or up to EOF if the closing brace is missing.
+func (p *Parser) consumeBracedTokens() []cst.SyntaxToken {
+	tokens := []cst.SyntaxToken{p.advance()}
 	depth := 1
 	for depth > 0 && !p.isEOF() {
-		switch p.peek().Kind {
+		tok := p.advance()
+		tokens = append(tokens, tok)
+		switch tok.Kind {
 		case lexer.TokLBrace:
 			depth++
-			tokens = append(tokens, p.advance())
 		case lexer.TokRBrace:
 			depth--
-			if depth > 0 || consumeClose {
-				tokens = append(tokens, p.advance())
-			}
 		default:
-			tokens = append(tokens, p.advance())
+			// Other tokens leave the brace depth unchanged.
 		}
 	}
 	return tokens

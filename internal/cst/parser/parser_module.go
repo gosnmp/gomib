@@ -57,10 +57,9 @@ func (p *Parser) parseOneModule() (cst.ModuleNode, bool) {
 	name := p.text(nameTok.Span)
 	p.validateIdentifier(name, nameTok.Span)
 
-	// Skip obsolete module OID that some MIBs include before DEFINITIONS.
+	// Preserve the optional module OID from legacy MIBs as opaque tokens.
 	if p.check(lexer.TokLBrace) {
-		p.advance() // consume opening brace
-		p.skipBracedContent(true)
+		mod.HeaderOID = p.consumeBracedTokens()
 	}
 
 	// DEFINITIONS
